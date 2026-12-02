@@ -769,9 +769,8 @@ stage('dav1d', """
     git clone -b 1.5.4 https://code.videolan.org/videolan/dav1d.git
     cd dav1d
 win:
-    rem MSVC 14.44 (VS2026) does not define __has_include_next; guard it so the
-    rem compat header only uses it under clang.
-    pwsh -NoProfile -Command "(Get-Content include\compat\msvc\stdatomic.h) -replace 'defined\(__clang__\) && __has_include_next', 'defined(__clang__) && defined(__has_include_next) && __has_include_next' | Set-Content include\compat\msvc\stdatomic.h"
+    rem MSVC 14.44 (VS2026) does not define __has_include_next; the guard is
+    rem applied after python is on PATH (see below), right before meson runs.
 win32:
     SET "TARGET=x86"
     SET "DAV1D_ASM_DISABLE=-Denable_asm=false"
@@ -799,6 +798,9 @@ win:
 
 depends:python/Scripts/activate.bat
     %THIRDPARTY_DIR%\\python\\Scripts\\activate.bat
+    rem MSVC 14.44 (VS2026) has no __has_include_next, so the compat header must
+    rem only use it under clang. Patch it with python: no shell quoting surprises.
+    python -c "import io;p='include/compat/msvc/stdatomic.h';s=io.open(p,encoding='utf-8').read();s=s.replace('defined(__clang__) && __has_include_next','defined(__clang__) && defined(__has_include_next) && __has_include_next');io.open(p,'w',encoding='utf-8',newline='').write(s)"
     meson setup --cross-file %FILE% --prefix %LIBS_DIR%/local --default-library=static --buildtype=debug -Denable_tools=false -Denable_tests=false %DAV1D_ASM_DISABLE% -Db_vscrt=mtd builddir-debug
     meson compile -C builddir-debug
     meson install -C builddir-debug
