@@ -768,6 +768,10 @@ win:
 stage('dav1d', """
     git clone -b 1.5.4 https://code.videolan.org/videolan/dav1d.git
     cd dav1d
+win:
+    rem MSVC 14.44 (VS2026) does not define __has_include_next; guard it so the
+    rem compat header only uses it under clang.
+    pwsh -NoProfile -Command "(Get-Content include\compat\msvc\stdatomic.h) -replace 'defined\(__clang__\) && __has_include_next', 'defined(__clang__) && defined(__has_include_next) && __has_include_next' | Set-Content include\compat\msvc\stdatomic.h"
 win32:
     SET "TARGET=x86"
     SET "DAV1D_ASM_DISABLE=-Denable_asm=false"
