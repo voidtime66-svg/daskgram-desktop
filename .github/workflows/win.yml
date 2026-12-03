@@ -51,6 +51,9 @@ jobs:
           echo "SDK=$SDK" >> $GITHUB_ENV
           echo "$(sha256sum $TBUILD/$REPO_NAME/$PREPARE_PATH | awk '{ print $1 }')" >> CACHE_KEY.txt
           echo "$SDK" >> CACHE_KEY.txt
+          # Bump whenever the toolset changes: Libraries are built by prepare.py
+          # and are only reusable while they come from the same compiler.
+          echo "toolset-14.44" >> CACHE_KEY.txt
           echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
           git config --global user.email "you@example.com"
           git config --global user.name "Sample"
@@ -60,6 +63,12 @@ jobs:
         with:
           arch: x64
           sdk: ${{ env.SDK }}
+          # Must match the `-T v143` that cmake/run_cmake.py passes to the app
+          # configure. Without it prepare.py builds Qt with the runner's newest
+          # toolset (14.52) while the app builds with 14.44, and the link dies
+          # on STL helpers the older headers do not export (__std_unique_4,
+          # __std_rotate).
+          toolset: 14.44
 
       - name: NuGet sources.
         run: |
