@@ -103,22 +103,27 @@ jobs:
         run: |
           cd %TBUILD%\%REPO_NAME%\Telegram
 
-          call configure.bat ^
+          rem `x64` is required: without it configure.py falls back to -AWin32, cmake
+          rem sees a 32-bit target, resolves libs_loc to TBUILD\Libraries instead of
+          rem TBUILD\Libraries\win64 and never finds the Qt that prepare.py built.
+          rem The config must be Debug: prepare.py runs with `skip-release`, so only
+          rem Qt5*Cored.lib exists - a Release link has no Qt5Core.lib to link against.
+          call configure.bat x64 ^
           -D TDESKTOP_API_ID=611335 ^
           -D TDESKTOP_API_HASH=d524b414d21f4d37f08684c1df41ac9c ^
-          -D CMAKE_CONFIGURATION_TYPES=Release ^
+          -D CMAKE_CONFIGURATION_TYPES=Debug ^
           -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
+          -D CMAKE_POLICY_VERSION_MINIMUM=3.5 ^
           -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
 
-          cmake --build ..\out --config Release --parallel
+          cmake --build ..\out --config Debug --parallel
 
       - name: Move artifact.
         run: |
-          set OUT=%TBUILD%\%REPO_NAME%\out\Release
+          set OUT=%TBUILD%\%REPO_NAME%\out\Debug
           mkdir artifact
           move %OUT%\Telegram.exe artifact\DaskGram.exe
-          move %OUT%\Updater.exe artifact\Updater.exe
 
       - uses: actions/upload-artifact@v4
         name: Upload artifact.
