@@ -28,6 +28,23 @@ jobs:
         shell: cmd
 
     steps:
+      - name: Clean up preinstalled software.
+        shell: pwsh
+        run: |
+          # TBUILD lives on C: (the runner's D: workspace is a junction to it via
+          # mklink below), so the Windows image's preinstalled SDKs and caches are
+          # what starve the 4000-file Telegram compile with C1085 "No space left".
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          # Keep _Instances: vswhere finds Visual Studio through that registry.
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
       - name: Prepare directories.
         run: |
           mkdir %userprofile%\TBuild
@@ -104,9 +121,23 @@ jobs:
       - name: Free up some disk space.
         run: |
           cd %TBUILD%
-          del /S Libraries\*.pdb
-          del /S Libraries\*.pch
-          del /S Libraries\*.obj
+          del /S /Q Libraries\*.pdb
+          del /S /Q Libraries\*.pch
+          del /S /Q Libraries\*.obj
+
+          rem The Telegram target is ~4000 translation units and does not fit next to
+          rem the whole Libraries tree, so drop what the build no longer reads:
+          rem VCS metadata, per-library build dirs and logs.
+          for /d %%d in (Libraries\win64\*) do @if exist "%%d\.git" rmdir /S /Q "%%d\.git"
+          for /d %%d in (Libraries\win64\*) do @if exist "%%d\.gitmodules" del /Q "%%d\.gitmodules"
+          if exist Libraries\win64\qt_5.15.19\qtbase\.git rmdir /S /Q Libraries\win64\qt_5.15.19\qtbase\.git
+          if exist Libraries\win64\tg_owt\.git rmdir /S /Q Libraries\win64\tg_owt\.git
+          del /S /Q Libraries\win64\*.deps 2>nul
+          del /S /Q Libraries\win64\*.dep 2>nul
+          del /S /Q Libraries\win64\*.iobj 2>nul
+          del /S /Q Libraries\win64\*.ipdb 2>nul
+
+          powershell -Command "$d=(Get-PSDrive C).Free/1GB; Write-Host ('{0:N1} GB free before build' -f $d)"
 
       - name: DaskGram Desktop build.
         run: |
